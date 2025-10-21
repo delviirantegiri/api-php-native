@@ -1,30 +1,47 @@
 <?php
 namespace Src;
 
-class Router {
-
+class Router
+{
     private array $routes = [];
 
-    public function add(string $method, string $path, callable $handler) {
+    public function add(string $method, string $path, callable $handler)
+    {
         $this->routes[] = compact('method', 'path', 'handler');
     }
 
-    public function run() {
-        $basePath = '/api-php-native/public'; // ganti sesuai folder project/public
-        $uri = str_replace($basePath, '', parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
+    public function run()
+    {
+        // sesuaikan dengan nama folder public kamu
+        $basePath = '/api-php-native/public';
+
+        // ambil URI sebenarnya
+        $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+        $uri = str_replace($basePath, '', $uri);
+        $uri = rtrim($uri, '/');
+        if ($uri === '') $uri = '/';
 
         $method = $_SERVER['REQUEST_METHOD'];
 
         foreach ($this->routes as $route) {
-            if ($route['method'] === $method && $route['path'] === $uri) {
-                call_user_func($route['handler']);
+            $pathPattern = preg_replace('#\{[^/]+\}#', '([^/]+)', $route['path']);
+            $pathPattern = '#^' . rtrim($pathPattern, '/') . '$#';
+
+            if ($route['method'] === $method && preg_match($pathPattern, $uri, $matches)) {
+                array_shift($matches); // hapus match pertama (seluruh string)
+                call_user_func_array($route['handler'], $matches);
                 return;
             }
         }
 
         http_response_code(404);
-        echo json_encode(["success" => false, "error" => "Route not found"]);
+        echo json_encode([
+            "success" => false,
+            "error" => [
+                "code" => 404,
+                "message" => "Route not found",
+                "path" => $uri
+            ]
+        ]);
     }
 }
-
-
